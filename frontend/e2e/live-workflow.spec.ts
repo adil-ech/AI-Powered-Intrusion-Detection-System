@@ -123,17 +123,23 @@ test("real model upload, review, export, validation, and recovery", async ({
   await page.getByLabel("Verdict").selectOption("SUSPICIOUS");
   await expect(page.getByText("Showing 1–5 of 5")).toBeVisible();
   await page.getByRole("button", { name: "Details" }).first().click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByText("Suspicious", { exact: true })).toBeVisible();
+  const details = page.getByRole("region", { name: "demo-02" });
+  await expect(details).toBeVisible();
+  await expect(details.getByText("Suspicious", { exact: true })).toBeVisible();
   await expect(
-    dialog.getByText("100.00%", { exact: true }).first(),
+    details.getByText("100.00%", { exact: true }).first(),
   ).toBeVisible();
   await page.screenshot({
     path: path.join(evidenceDirectory, "live-row-detail-desktop.png"),
     fullPage: false,
   });
-  await dialog.getByRole("button", { name: "Close" }).click();
+  await details.getByRole("button", { name: "Close" }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Details" }).first().click();
+  await expect(page.getByRole("dialog", { name: "demo-02" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.setViewportSize({ width: 1440, height: 900 });
 
   const exportDownloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export view" }).click();

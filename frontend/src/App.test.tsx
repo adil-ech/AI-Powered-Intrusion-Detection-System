@@ -63,7 +63,7 @@ describe("App live API states", () => {
     render(<App />);
 
     expect(
-      screen.getByRole("heading", { name: "Find the flows worth reviewing" }),
+      screen.getByRole("heading", { name: "Inspect network flows" }),
     ).toBeInTheDocument();
     await waitForReady();
     expect(screen.getByLabelText("Traffic CSV")).toBeEnabled();
@@ -110,9 +110,7 @@ describe("App live API states", () => {
       await screen.findByRole("heading", { name: "Traffic review" }),
     ).toBeInTheDocument();
     expect(screen.getByText("Live model")).toBeInTheDocument();
-    expect(
-      screen.getByText(/Uploaded as ids-demo-mixed\.csv/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText("ids-demo-mixed.csv")).toBeInTheDocument();
     expect(clientMocks.uploadTrafficCsv).toHaveBeenCalledOnce();
   });
 
@@ -126,9 +124,7 @@ describe("App live API states", () => {
     });
     await user.upload(screen.getByLabelText("Traffic CSV"), file);
 
-    expect(
-      await screen.findByText(/Uploaded as flows\.csv/i),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("flows.csv")).toBeInTheDocument();
     expect(clientMocks.uploadTrafficCsv).toHaveBeenCalledWith(
       file,
       expect.any(AbortSignal),
@@ -251,7 +247,7 @@ describe("App live API states", () => {
     await user.keyboard("{Enter}");
 
     expect(
-      screen.getByRole("heading", { name: "Find the flows worth reviewing" }),
+      screen.getByRole("heading", { name: "Inspect network flows" }),
     ).toBeInTheDocument();
   });
 

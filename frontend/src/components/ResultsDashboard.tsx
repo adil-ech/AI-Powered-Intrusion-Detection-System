@@ -41,6 +41,7 @@ interface SortState {
 }
 
 const PAGE_SIZE = 5;
+const DOCKED_DETAIL_QUERY = "(min-width: 1080px)";
 
 const CONTROL_KEYS: SortKey[] = [
   "row_id",
@@ -132,11 +133,13 @@ function SortButton({
   );
 }
 
-function RowDetailDialog({
+function RowDetail({
+  docked,
   row,
   onClose,
   returnFocus,
 }: {
+  docked: boolean;
   row: Prediction;
   onClose: () => void;
   returnFocus: HTMLElement | null;
@@ -144,14 +147,20 @@ function RowDetailDialog({
   const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    dialogRef.current?.focus();
-    return () => returnFocus?.focus();
-  }, [returnFocus]);
+    if (!docked) {
+      dialogRef.current?.focus();
+    }
+  }, [docked]);
+
+  const close = () => {
+    onClose();
+    returnFocus?.focus();
+  };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Escape") {
       event.preventDefault();
-      onClose();
+      close();
       return;
     }
 
@@ -178,21 +187,22 @@ function RowDetailDialog({
 
   return (
     <div
-      className="dialog-backdrop"
+      className={docked ? "row-detail-dock" : "dialog-backdrop"}
       onMouseDown={(event) => {
-        if (event.currentTarget === event.target) {
-          onClose();
+        if (!docked && event.currentTarget === event.target) {
+          close();
         }
       }}
     >
       <div
         aria-labelledby="row-detail-title"
-        aria-modal="true"
-        className="row-dialog"
-        onKeyDown={handleKeyDown}
+        aria-modal={docked ? undefined : true}
+        className={docked ? "row-detail-panel" : "row-dialog"}
+        aria-live={docked ? "polite" : undefined}
+        onKeyDown={docked ? undefined : handleKeyDown}
         ref={dialogRef}
-        role="dialog"
-        tabIndex={-1}
+        role={docked ? "region" : "dialog"}
+        tabIndex={docked ? undefined : -1}
       >
         <div className="dialog-header">
           <div>
@@ -201,7 +211,7 @@ function RowDetailDialog({
           </div>
           <button
             className="button button-neutral"
-            onClick={onClose}
+            onClick={close}
             type="button"
           >
             Close
@@ -286,13 +296,26 @@ export function ResultsDashboard({
     direction: "descending",
   });
   const [page, setPage] = useState(1);
-  const [selectedRow, setSelectedRow] = useState<Prediction | null>(() =>
+  const [rowSelection, setRowSelection] = useState<
+    Prediction | null | undefined
+  >(() =>
     initialRowId
       ? (response.predictions.find((row) => row.row_id === initialRowId) ??
         null)
-      : null,
+      : undefined,
   );
   const [returnFocus, setReturnFocus] = useState<HTMLElement | null>(null);
+  const [dockedDetail, setDockedDetail] = useState(
+    () => window.matchMedia(DOCKED_DETAIL_QUERY).matches,
+  );
+
+  useEffect(() => {
+    const query = window.matchMedia(DOCKED_DETAIL_QUERY);
+    const update = (event: MediaQueryListEvent) =>
+      setDockedDetail(event.matches);
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
 
   const filteredRows = useMemo(() => {
     const rows = response.predictions.filter((row) => {
@@ -327,13 +350,22 @@ export function ResultsDashboard({
     (safePage - 1) * PAGE_SIZE,
     safePage * PAGE_SIZE,
   );
+  const selectedRow =
+    rowSelection === undefined
+      ? dockedDetail
+        ? visibleRows[0]
+        : undefined
+      : rowSelection;
 
   const lowConfidenceCount = response.predictions.filter(
     (row) => row.confidence_status === "LOW_CONFIDENCE",
   ).length;
+  const categories = attackDistribution(response);
 
   const changeFilter = (update: () => void) => {
     update();
+    setRowSelection(undefined);
+    setReturnFocus(null);
     setPage(1);
   };
 
@@ -348,7 +380,15 @@ export function ResultsDashboard({
           ? "ascending"
           : "descending",
     }));
+    setRowSelection(undefined);
+    setReturnFocus(null);
     setPage(1);
+  };
+
+  const goToPage = (nextPage: number) => {
+    setPage(nextPage);
+    setRowSelection(undefined);
+    setReturnFocus(null);
   };
 
   const exportRows = () => {
@@ -367,26 +407,26 @@ export function ResultsDashboard({
   return (
     <div className="dashboard-page">
       <header className="dashboard-header">
-        <div>
-          <button
-            className="wordmark wordmark-button"
-            onClick={onReset}
-            type="button"
-          >
-            Flow review
-          </button>
+        <div className="dashboard-identity">
+          <h1 id="dashboard-title" className="wordmark">
+            Traffic review
+          </h1>
+          {sourceName && <span className="batch-name">{sourceName}</span>}
+          <span className="batch-model">
+            Model <strong>{response.model.version}</strong>
+          </span>
           <span className="mode-label">Live model</span>
         </div>
         <div className="dashboard-actions">
           <button
-            className="button button-neutral"
+            className="button button-primary"
             onClick={onReset}
             type="button"
           >
             New analysis
           </button>
           <button
-            className="button button-primary"
+            className="button button-neutral"
             disabled={filteredRows.length === 0}
             onClick={exportRows}
             type="button"
@@ -396,31 +436,7 @@ export function ResultsDashboard({
         </div>
       </header>
 
-      <main className="dashboard-main">
-        <section className="dashboard-intro" aria-labelledby="dashboard-title">
-          <div>
-            <h1 id="dashboard-title">Traffic review</h1>
-            <p>
-              {sourceName ? `Uploaded as ${sourceName}. ` : ""}
-              Scored by API-v1 using the active model.
-            </p>
-          </div>
-          <dl className="request-meta">
-            <div>
-              <dt>Request</dt>
-              <dd>{response.request_id}</dd>
-            </div>
-            <div>
-              <dt>Model</dt>
-              <dd>{response.model.version}</dd>
-            </div>
-            <div>
-              <dt>Schema</dt>
-              <dd>{response.model.feature_schema_version}</dd>
-            </div>
-          </dl>
-        </section>
-
+      <main className="dashboard-main" aria-labelledby="dashboard-title">
         {response.status === "PARTIAL_SUCCESS" ? (
           <section
             className="validation-banner"
@@ -462,66 +478,33 @@ export function ResultsDashboard({
           </div>
         </section>
 
-        <section
-          className="distribution-grid"
-          aria-label="Prediction distributions"
-        >
-          <article className="chart-panel">
-            <div className="panel-heading">
-              <div>
-                <h2>Attack distribution</h2>
-                <p>Valid rows by predicted category</p>
-              </div>
-              <strong>{response.summary.valid_rows}</strong>
-            </div>
-            <BarList
-              data={attackDistribution(response)}
-              emptyText="No categories were returned for this batch."
-            />
-          </article>
-          <article className="chart-panel">
-            <div className="panel-heading">
-              <div>
-                <h2>Confidence distribution</h2>
-                <p>Joint confidence used for review status</p>
-              </div>
-              <strong>{lowConfidenceCount}</strong>
-            </div>
-            <BarList
-              data={confidenceDistribution(response.predictions)}
-              emptyText="No confidence values were returned for this batch."
-            />
-          </article>
-        </section>
-
-        <section className="results-panel" aria-labelledby="results-title">
-          <div className="results-heading">
-            <div>
-              <h2 id="results-title">Prediction rows</h2>
-              <p>
-                Showing{" "}
-                {filteredRows.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1}
-                –{Math.min(safePage * PAGE_SIZE, filteredRows.length)} of{" "}
-                {filteredRows.length}
-              </p>
-            </div>
-            <button
-              className="text-button"
-              onClick={() => {
-                setCategory("ALL");
-                setRisk("ALL");
-                setConfidence("ALL");
-                setVerdict("ALL");
-                setQuery("");
-                setPage(1);
-              }}
-              type="button"
-            >
-              Clear filters
-            </button>
+        {categories.length > 0 && (
+          <div className="category-strip" aria-label="Batch category summary">
+            <strong>By category ({response.summary.valid_rows} rows)</strong>
+            <ul>
+              {categories.map(({ label, count, percentage }) => (
+                <li
+                  key={label}
+                  className={
+                    label === "BENIGN"
+                      ? "category-benign"
+                      : "category-suspicious"
+                  }
+                >
+                  <span aria-hidden="true" />
+                  <span className="category-name">{formatCategory(label)}</span>
+                  <span className="category-count">
+                    {count} ({percentage.toFixed(2)}%)
+                  </span>
+                </li>
+              ))}
+            </ul>
           </div>
+        )}
 
+        <div className="results-workspace">
           <form
+            aria-label="Prediction filters"
             className="filter-bar"
             onSubmit={(event) => event.preventDefault()}
           >
@@ -604,146 +587,205 @@ export function ResultsDashboard({
               </select>
             </label>
           </form>
-
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th
-                    aria-sort={sort.key === "row_id" ? sort.direction : "none"}
-                  >
-                    <SortButton column="row_id" onSort={changeSort} sort={sort}>
-                      Row
-                    </SortButton>
-                  </th>
-                  <th>Verdict</th>
-                  <th
-                    aria-sort={
-                      sort.key === "predicted_category"
-                        ? sort.direction
-                        : "none"
-                    }
-                  >
-                    <SortButton
-                      column="predicted_category"
-                      onSort={changeSort}
-                      sort={sort}
-                    >
-                      Category
-                    </SortButton>
-                  </th>
-                  <th
-                    aria-sort={
-                      sort.key === "confidence" ? sort.direction : "none"
-                    }
-                  >
-                    <SortButton
-                      column="confidence"
-                      onSort={changeSort}
-                      sort={sort}
-                    >
-                      Confidence
-                    </SortButton>
-                  </th>
-                  <th
-                    aria-sort={
-                      sort.key === "risk_level" ? sort.direction : "none"
-                    }
-                  >
-                    <SortButton
-                      column="risk_level"
-                      onSort={changeSort}
-                      sort={sort}
-                    >
-                      Priority
-                    </SortButton>
-                  </th>
-                  <th>
-                    <span className="visually-hidden">Row actions</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {visibleRows.map((row) => (
-                  <tr key={row.row_id}>
-                    <td data-label="Row">
-                      <strong>{row.row_id}</strong>
-                    </td>
-                    <td data-label="Verdict">
-                      <span className="verdict-cell">
-                        <span
-                          className={`verdict-mark ${row.is_suspicious ? "is-alert" : "is-benign"}`}
-                          aria-hidden="true"
-                        />
-                        {row.is_suspicious ? "Suspicious" : "Benign"}
-                      </span>
-                    </td>
-                    <td data-label="Category">
-                      {formatCategory(row.predicted_category)}
-                    </td>
-                    <td data-label="Confidence">
-                      <span>{formatPercent(row.confidence)}</span>
-                      {row.confidence_status === "LOW_CONFIDENCE" ? (
-                        <strong className="review-text">Needs review</strong>
-                      ) : null}
-                    </td>
-                    <td data-label="Priority">
-                      <strong
-                        className={`risk-text risk-${row.risk_level.toLowerCase()}`}
-                      >
-                        {row.risk_level.charAt(0) +
-                          row.risk_level.slice(1).toLowerCase()}
-                      </strong>
-                    </td>
-                    <td>
-                      <button
-                        aria-haspopup="dialog"
-                        className="row-action"
-                        onClick={(event) => {
-                          setReturnFocus(event.currentTarget);
-                          setSelectedRow(row);
-                        }}
-                        type="button"
-                      >
-                        Details
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {visibleRows.length === 0 ? (
-              <div className="table-empty">
-                <h3>No rows match this view</h3>
-                <p>Clear the filters or upload another traffic batch.</p>
+          <section className="results-panel" aria-labelledby="results-title">
+            <div className="results-heading">
+              <div>
+                <h2 id="results-title">Prediction rows</h2>
+                <p>
+                  Showing{" "}
+                  {filteredRows.length === 0
+                    ? 0
+                    : (safePage - 1) * PAGE_SIZE + 1}
+                  –{Math.min(safePage * PAGE_SIZE, filteredRows.length)} of{" "}
+                  {filteredRows.length}
+                </p>
               </div>
-            ) : null}
-          </div>
+              <button
+                className="text-button"
+                onClick={() => {
+                  setCategory("ALL");
+                  setRisk("ALL");
+                  setConfidence("ALL");
+                  setVerdict("ALL");
+                  setQuery("");
+                  setPage(1);
+                  setRowSelection(undefined);
+                  setReturnFocus(null);
+                }}
+                type="button"
+              >
+                Clear filters
+              </button>
+            </div>
 
-          <nav className="pagination" aria-label="Prediction pages">
-            <button
-              className="button button-neutral"
-              disabled={safePage === 1}
-              onClick={() => setPage((current) => Math.max(current - 1, 1))}
-              type="button"
-            >
-              Previous
-            </button>
-            <span>
-              Page {safePage} of {pageCount}
-            </span>
-            <button
-              className="button button-neutral"
-              disabled={safePage === pageCount}
-              onClick={() =>
-                setPage((current) => Math.min(current + 1, pageCount))
-              }
-              type="button"
-            >
-              Next
-            </button>
-          </nav>
-        </section>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th
+                      aria-sort={
+                        sort.key === "row_id" ? sort.direction : "none"
+                      }
+                    >
+                      <SortButton
+                        column="row_id"
+                        onSort={changeSort}
+                        sort={sort}
+                      >
+                        Row
+                      </SortButton>
+                    </th>
+                    <th>Verdict</th>
+                    <th
+                      aria-sort={
+                        sort.key === "predicted_category"
+                          ? sort.direction
+                          : "none"
+                      }
+                    >
+                      <SortButton
+                        column="predicted_category"
+                        onSort={changeSort}
+                        sort={sort}
+                      >
+                        Category
+                      </SortButton>
+                    </th>
+                    <th
+                      aria-sort={
+                        sort.key === "confidence" ? sort.direction : "none"
+                      }
+                    >
+                      <SortButton
+                        column="confidence"
+                        onSort={changeSort}
+                        sort={sort}
+                      >
+                        Confidence
+                      </SortButton>
+                    </th>
+                    <th
+                      aria-sort={
+                        sort.key === "risk_level" ? sort.direction : "none"
+                      }
+                    >
+                      <SortButton
+                        column="risk_level"
+                        onSort={changeSort}
+                        sort={sort}
+                      >
+                        Priority
+                      </SortButton>
+                    </th>
+                    <th>
+                      <span className="visually-hidden">Row actions</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleRows.map((row) => (
+                    <tr
+                      className={
+                        selectedRow === row ? "is-selected" : undefined
+                      }
+                      key={row.row_id}
+                    >
+                      <td data-label="Row">
+                        <strong>{row.row_id}</strong>
+                      </td>
+                      <td data-label="Verdict">
+                        <span className="verdict-cell">
+                          <span
+                            className={`verdict-mark ${row.is_suspicious ? "is-alert" : "is-benign"}`}
+                            aria-hidden="true"
+                          />
+                          {row.is_suspicious ? "Suspicious" : "Benign"}
+                        </span>
+                      </td>
+                      <td
+                        data-label="Category"
+                        className={`category-${row.risk_level.toLowerCase()}`}
+                      >
+                        {formatCategory(row.predicted_category)}
+                      </td>
+                      <td data-label="Confidence">
+                        <span>{formatPercent(row.confidence, 2)}</span>
+                        {row.confidence_status === "LOW_CONFIDENCE" ? (
+                          <strong className="review-text">Needs review</strong>
+                        ) : null}
+                      </td>
+                      <td data-label="Priority">
+                        <strong
+                          className={`risk-text risk-${row.risk_level.toLowerCase()}`}
+                        >
+                          {row.risk_level.charAt(0) +
+                            row.risk_level.slice(1).toLowerCase()}
+                        </strong>
+                      </td>
+                      <td>
+                        <button
+                          aria-haspopup={dockedDetail ? undefined : "dialog"}
+                          aria-expanded={
+                            dockedDetail ? selectedRow === row : undefined
+                          }
+                          className="row-action"
+                          onClick={(event) => {
+                            setReturnFocus(event.currentTarget);
+                            setRowSelection(row);
+                          }}
+                          type="button"
+                        >
+                          Details
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {visibleRows.length === 0 ? (
+                <div className="table-empty">
+                  <h3>No rows match this view</h3>
+                  <p>Clear the filters or upload another traffic batch.</p>
+                </div>
+              ) : null}
+            </div>
+
+            <nav className="pagination" aria-label="Prediction pages">
+              <button
+                className="button button-neutral"
+                disabled={safePage === 1}
+                onClick={() => goToPage(safePage - 1)}
+                type="button"
+              >
+                Previous
+              </button>
+              <span>
+                Page {safePage} of {pageCount}
+              </span>
+              <button
+                className="button button-neutral"
+                disabled={safePage === pageCount}
+                onClick={() => goToPage(safePage + 1)}
+                type="button"
+              >
+                Next
+              </button>
+            </nav>
+          </section>
+          {selectedRow ? (
+            <RowDetail
+              docked={dockedDetail}
+              onClose={() => setRowSelection(null)}
+              returnFocus={returnFocus}
+              row={selectedRow}
+            />
+          ) : (
+            <aside className="row-detail-dock row-detail-empty">
+              <h2>Row evidence</h2>
+              <p>Choose Details on a prediction to review its scores.</p>
+            </aside>
+          )}
+        </div>
 
         {response.row_errors.length > 0 ? (
           <section
@@ -768,6 +810,38 @@ export function ResultsDashboard({
             </ul>
           </section>
         ) : null}
+
+        <section
+          className="distribution-grid"
+          aria-label="Prediction distributions"
+        >
+          <article className="chart-panel">
+            <div className="panel-heading">
+              <div>
+                <h2>Attack distribution</h2>
+                <p>Valid rows by predicted category</p>
+              </div>
+              <strong>{response.summary.valid_rows}</strong>
+            </div>
+            <BarList
+              data={categories}
+              emptyText="No categories were returned for this batch."
+            />
+          </article>
+          <article className="chart-panel">
+            <div className="panel-heading">
+              <div>
+                <h2>Confidence distribution</h2>
+                <p>Joint confidence used for review status</p>
+              </div>
+              <strong>{lowConfidenceCount}</strong>
+            </div>
+            <BarList
+              data={confidenceDistribution(response.predictions)}
+              emptyText="No confidence values were returned for this batch."
+            />
+          </article>
+        </section>
 
         <section className="model-note" aria-labelledby="model-note-title">
           <div>
@@ -795,6 +869,14 @@ export function ResultsDashboard({
               <dt>Retention</dt>
               <dd>None at application level</dd>
             </div>
+            <div>
+              <dt>Request</dt>
+              <dd>{response.request_id}</dd>
+            </div>
+            <div>
+              <dt>Schema</dt>
+              <dd>{response.model.feature_schema_version}</dd>
+            </div>
           </dl>
         </section>
       </main>
@@ -804,14 +886,6 @@ export function ResultsDashboard({
         <span>{response.model.name}</span>
         <span>Uploads are processed in memory.</span>
       </footer>
-
-      {selectedRow ? (
-        <RowDetailDialog
-          onClose={() => setSelectedRow(null)}
-          returnFocus={returnFocus}
-          row={selectedRow}
-        />
-      ) : null}
     </div>
   );
 }

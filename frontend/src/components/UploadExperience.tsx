@@ -35,6 +35,59 @@ const DECISIONS = [
 
 type DecisionId = (typeof DECISIONS)[number]["id"];
 
+// Expected verdicts for the bundled, sanitized demo for model ids-rf-v1.0.0.
+const SAMPLE_VERDICTS = [
+  ["demo-01", "Benign"],
+  ["demo-02", "Suspicious"],
+  ["demo-03", "Suspicious"],
+  ["demo-04", "Suspicious"],
+  ["demo-05", "Suspicious"],
+  ["demo-06", "Suspicious"],
+] as const;
+
+function SamplePreview() {
+  return (
+    <section
+      className="sample-preview"
+      aria-labelledby="sample-title"
+      data-rise
+    >
+      <h2 id="sample-title">Sample preview</h2>
+      <div className="sample-map" data-ui>
+        <div className="sample-source">
+          <strong>CICFlowMeter CSV</strong>
+          <span>Batch of 6 flows</span>
+        </div>
+        <svg
+          aria-hidden="true"
+          className="sample-branches"
+          preserveAspectRatio="none"
+          viewBox="0 0 240 240"
+        >
+          {SAMPLE_VERDICTS.map(([id], index) => {
+            const y = 20 + index * 40;
+            return (
+              <path d={`M0 120 H76 C102 120 110 ${y} 145 ${y} H240`} key={id} />
+            );
+          })}
+        </svg>
+        <ul className="sample-flows">
+          {SAMPLE_VERDICTS.map(([id, verdict]) => (
+            <li key={id}>
+              <strong className="sample-id">{id}</strong>
+              <span className="sample-connector" aria-hidden="true" />
+              <span className={verdict === "Benign" ? "risk-low" : "risk-high"}>
+                {verdict}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <p data-rise>Find suspicious flows in CICFlowMeter exports.</p>
+    </section>
+  );
+}
+
 const LIMITS = [
   {
     question: "What does low confidence mean?",
@@ -201,146 +254,125 @@ export function UploadExperience({
         <a className="wordmark" href="#top" aria-label="Flow review home">
           Flow review
         </a>
-        <nav aria-label="Page navigation">
-          <a className="text-link" href="#decision-path">
-            Model
-          </a>
-          <a className="text-link" href="#limits">
-            Limits
-          </a>
-        </nav>
+        <div className="entry-meta">
+          <div className="service-status" id="service-note" role="status">
+            {connection.status === "checking" && "Checking model readiness…"}
+            {connection.status === "ready" && (
+              <span className="service-ready">
+                Model ready: {connection.model.model_version}
+              </span>
+            )}
+            {connection.status === "unavailable" && (
+              <>
+                <span>{connection.message}</span>
+                <button
+                  className="text-button"
+                  onClick={onRetryConnection}
+                  type="button"
+                >
+                  Retry connection
+                </button>
+              </>
+            )}
+          </div>
+          <nav aria-label="Page navigation">
+            <a className="text-link" href="#decision-path">
+              Model
+            </a>
+            <a className="text-link" href="#limits">
+              Limits
+            </a>
+          </nav>
+        </div>
       </header>
 
       <main id="top">
         <section className="entry-hero wrap" aria-labelledby="entry-title">
-          <div className="entry-column">
-            <h1
-              aria-label="Find the flows worth reviewing"
-              id="entry-title"
-              className="entry-title"
-            >
-              <span className="line-mask">
-                <span>Find the flows</span>
-              </span>
-              <span className="line-mask">
-                <span>worth reviewing</span>
-              </span>
-            </h1>
-            <p className="entry-lead" data-rise>
-              Upload CICFlowMeter CSV features and inspect row-level categories,
-              confidence, and analyst-priority bands before deciding what
-              deserves attention.
-            </p>
-
-            <div
-              className={`upload-fragment${isDragging ? " is-dragging" : ""}`}
-              data-ui
-              data-rise
-              onDragEnter={(event) => {
-                event.preventDefault();
-                setIsDragging(true);
-              }}
-              onDragOver={(event) => event.preventDefault()}
-              onDragLeave={(event) => {
-                if (
-                  !event.currentTarget.contains(event.relatedTarget as Node)
-                ) {
-                  setIsDragging(false);
-                }
-              }}
-              onDrop={(event) => {
-                event.preventDefault();
+          <h1
+            aria-label="Inspect network flows"
+            id="entry-title"
+            className="entry-title"
+          >
+            <span className="line-mask">
+              <span>Inspect</span>
+            </span>
+            <span className="line-mask">
+              <span>network flows</span>
+            </span>
+          </h1>
+          <div
+            className={`upload-fragment${isDragging ? " is-dragging" : ""}`}
+            data-ui
+            data-rise
+            onDragEnter={(event) => {
+              event.preventDefault();
+              setIsDragging(true);
+            }}
+            onDragOver={(event) => event.preventDefault()}
+            onDragLeave={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node)) {
                 setIsDragging(false);
-                acceptFile(event.dataTransfer.files[0]);
+              }
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
+              setIsDragging(false);
+              acceptFile(event.dataTransfer.files[0]);
+            }}
+          >
+            <div className="upload-copy">
+              <strong>Upload traffic CSV</strong>
+            </div>
+            <input
+              aria-label="Traffic CSV"
+              aria-describedby="file-rules service-note"
+              accept=".csv,text/csv,application/csv"
+              disabled={!modelReady}
+              id="traffic-file"
+              name="traffic-file"
+              onChange={(event) => acceptFile(event.target.files?.[0])}
+              type="file"
+            />
+            <div className="upload-actions">
+              <button
+                className="button button-primary"
+                disabled={!modelReady}
+                type="button"
+                onClick={() => document.getElementById("traffic-file")?.click()}
+              >
+                Choose CSV
+              </button>
+              <button
+                className="button button-neutral"
+                disabled={!modelReady}
+                type="button"
+                onClick={onReviewSample}
+              >
+                Review sample
+              </button>
+            </div>
+            <p id="file-rules" className="fragment-note">
+              Drop a CSV here or choose a file.
+              <br />
+              Up to 10&nbsp;MiB, 10,000 rows, and 120 columns.
+            </p>
+            <button
+              className="text-button template-button"
+              disabled={!modelReady || isDownloadingTemplate}
+              type="button"
+              onClick={() => {
+                setIsDownloadingTemplate(true);
+                void onDownloadTemplate().finally(() =>
+                  setIsDownloadingTemplate(false),
+                );
               }}
             >
-              <div className="upload-copy">
-                <strong>Choose a network-flow CSV</strong>
-                <span>or drop one into this panel</span>
-              </div>
-              <input
-                aria-label="Traffic CSV"
-                aria-describedby="file-rules service-note"
-                accept=".csv,text/csv,application/csv"
-                disabled={!modelReady}
-                id="traffic-file"
-                name="traffic-file"
-                onChange={(event) => acceptFile(event.target.files?.[0])}
-                type="file"
-              />
-              <div className="upload-actions">
-                <button
-                  className="button button-primary"
-                  disabled={!modelReady}
-                  type="button"
-                  onClick={() =>
-                    document.getElementById("traffic-file")?.click()
-                  }
-                >
-                  Choose CSV
-                </button>
-                <button
-                  className="text-button"
-                  disabled={!modelReady}
-                  type="button"
-                  onClick={onReviewSample}
-                >
-                  Review sample
-                </button>
-              </div>
-              <p id="file-rules" className="fragment-note">
-                CSV only. Up to 10&nbsp;MiB, 10,000 rows, and 120 columns.
-              </p>
-            </div>
-
-            <div className="entry-practical" data-rise>
-              <button
-                className="text-button"
-                disabled={!modelReady || isDownloadingTemplate}
-                type="button"
-                onClick={() => {
-                  setIsDownloadingTemplate(true);
-                  void onDownloadTemplate().finally(() =>
-                    setIsDownloadingTemplate(false),
-                  );
-                }}
-              >
-                {isDownloadingTemplate
-                  ? "Downloading template…"
-                  : "Download model template"}
-              </button>
-              <p>Uploads are processed in memory and are not retained.</p>
-            </div>
-            <div
-              id="service-note"
-              className="service-disclosure service-status"
-              data-rise
-              role="status"
-            >
-              {connection.status === "checking" ? (
-                <span>Checking model readiness…</span>
-              ) : null}
-              {connection.status === "ready" ? (
-                <span>
-                  Model ready: {connection.model.model_version} ·{" "}
-                  {connection.model.feature_schema_version} ·{" "}
-                  {connection.model.required_features.length} fields
-                </span>
-              ) : null}
-              {connection.status === "unavailable" ? (
-                <>
-                  <span>{connection.message}</span>
-                  <button
-                    className="text-button"
-                    onClick={onRetryConnection}
-                    type="button"
-                  >
-                    Retry connection
-                  </button>
-                </>
-              ) : null}
-            </div>
+              {isDownloadingTemplate
+                ? "Downloading template…"
+                : "Download model template"}
+            </button>
           </div>
+          <SamplePreview />
         </section>
 
         <section
