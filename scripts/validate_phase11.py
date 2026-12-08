@@ -16,6 +16,8 @@ REQUIRED_FILES = (
     "docs/architecture.md",
     "docs/demo-script.md",
     "docs/release-checklist.md",
+    "docs/images/flow-review-upload.jpg",
+    "docs/images/flow-review-results.png",
     "reports/checkpoints/phase-08/browser/live-results-desktop.png",
     "reports/checkpoints/phase-08/browser/live-results-mobile.png",
     "reports/checkpoints/phase-08/browser/live-results-tablet.png",
@@ -103,7 +105,8 @@ def main() -> int:
         _require_text(
             "README.md",
             (
-                "reports/checkpoints/phase-08/browser/live-results-desktop.png",
+                "](docs/images/flow-review-upload.jpg)",
+                "](docs/images/flow-review-results.png)",
                 "make release-check",
                 "ids-rf-v1.0.0",
                 "not a packet sniffer",

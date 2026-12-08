@@ -6,7 +6,13 @@ A full-stack machine-learning project that classifies network-flow records as be
 > production IDS, or SIEM replacement. Predictions require analyst review and describe
 > behavior learned from a controlled 2017 dataset.
 
-![Live six-row traffic review showing summary metrics, attack-family distribution, confidence, and row-level results](reports/checkpoints/phase-08/browser/live-results-desktop.png)
+### CSV upload
+
+![Dark Flow Review upload screen with Choose CSV and Review sample buttons and a six-flow sample preview](docs/images/flow-review-upload.jpg)
+
+### Traffic review
+
+![Dark traffic review dashboard showing five suspicious flows in the six-row sample and confidence details for a selected port scan](docs/images/flow-review-results.png)
 
 ## Current capabilities
 
@@ -105,7 +111,7 @@ cp .env.example .env
 docker compose up --build --detach --wait
 ```
 
-Open <http://localhost:8080>, choose **Review included sample**, and expect six valid
+Open <http://localhost:8080>, choose **Review sample**, and expect six valid
 rows: one benign and five suspicious across DoS/DDoS, port scan, brute force, web
 attack, and botnet. Stop and remove the stateless services with:
 
